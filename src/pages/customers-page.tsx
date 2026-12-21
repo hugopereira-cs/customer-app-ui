@@ -1,14 +1,220 @@
-import { FiCheckCircle, FiMail, FiShield, FiUsers } from 'react-icons/fi'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { FiRefreshCw } from 'react-icons/fi'
+import { toast } from 'sonner'
+import { CustomerDetailDrawer } from '../components/customers/customer-detail-drawer'
+import {
+	CustomerFilters,
+	type CustomerStatusFilter,
+} from '../components/customers/customer-filters'
+import { CustomerModal } from '../components/customers/customer-modal'
+import { CustomerStats } from '../components/customers/customer-stats'
+import { CustomerTable } from '../components/customers/customer-table'
+import { DeleteCustomerModal } from '../components/customers/delete-customer-modal'
+import { EditEmailModal } from '../components/customers/edit-email-modal'
 import { AppHeader } from '../components/layout/app-header'
 import { ColdStartBanner } from '../components/layout/cold-start-banner'
-import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
 import { USER_ROLE_LABELS, USER_ROLES } from '../constants/roles'
 import { useAuth } from '../hooks/use-auth'
-import { formatDate } from '../utils/format-date'
+import { customerService } from '../services/customer-service'
+import type { Customer } from '../types/customer'
+import { parseApiError } from '../utils/api-error'
 
 export function CustomersPage() {
 	const { user } = useAuth()
-	const isAdmin = user?.role === USER_ROLES.ADMIN
+	const canDelete = user?.role === USER_ROLES.ADMIN
+
+	const [customers, setCustomers] = useState<Customer[]>([])
+	const [isLoading, setIsLoading] = useState(true)
+	const [isRefreshing, setIsRefreshing] = useState(false)
+	const [error, setError] = useState<string | null>(null)
+
+	const [searchQuery, setSearchQuery] = useState('')
+	const [statusFilter, setStatusFilter] = useState<CustomerStatusFilter>('all')
+
+	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+	const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null)
+	const [detailRefreshKey, setDetailRefreshKey] = useState(0)
+	const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
+	const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(
+		null,
+	)
+
+	const loadCustomers = useCallback(
+		async (options?: { silent?: boolean; notifyOnError?: boolean }) => {
+			const isSilent = options?.silent ?? false
+			const shouldNotifyOnError = options?.notifyOnError ?? false
+
+			if (isSilent) {
+				setIsRefreshing(true)
+			} else {
+				setIsLoading(true)
+				setError(null)
+			}
+
+			try {
+				const list = await customerService.list()
+				setCustomers(list)
+				setError(null)
+			} catch (err) {
+				const parsed = parseApiError(err)
+
+				if (!isSilent) {
+					setError(parsed.message)
+				} else if (
+					shouldNotifyOnError &&
+					!parsed.isSessionExpired &&
+					!parsed.isForbidden
+				) {
+					toast.error(parsed.message)
+				}
+			} finally {
+				if (isSilent) {
+					setIsRefreshing(false)
+				} else {
+					setIsLoading(false)
+				}
+			}
+		},
+		[],
+	)
+
+	useEffect(() => {
+		let isCancelled = false
+
+		async function fetchInitialCustomers() {
+			setIsLoading(true)
+			setError(null)
+
+			try {
+				const list = await customerService.list()
+
+				if (!isCancelled) {
+					setCustomers(list)
+				}
+			} catch (err) {
+				if (!isCancelled) {
+					const parsed = parseApiError(err)
+					setError(parsed.message)
+				}
+			} finally {
+				if (!isCancelled) {
+					setIsLoading(false)
+				}
+			}
+		}
+
+		void fetchInitialCustomers()
+
+		return () => {
+			isCancelled = true
+		}
+	}, [])
+
+	useEffect(() => {
+		if (!canDelete) {
+			setDeletingCustomer(null)
+		}
+	}, [canDelete])
+
+	const stats = useMemo(() => {
+		let active = 0
+
+		for (const customer of customers) {
+			if (customer.status) {
+				active += 1
+			}
+		}
+
+		return {
+			total: customers.length,
+			active,
+			inactive: customers.length - active,
+		}
+	}, [customers])
+
+	const normalizedSearch = searchQuery.trim().toLowerCase()
+	const hasActiveFilters = normalizedSearch.length > 0 || statusFilter !== 'all'
+
+	const filteredCustomers = useMemo(() => {
+		return customers.filter((customer) => {
+			if (statusFilter === 'active' && !customer.status) {
+				return false
+			}
+
+			if (statusFilter === 'inactive' && customer.status) {
+				return false
+			}
+
+			if (normalizedSearch.length > 0) {
+				const matchesName = customer.name
+					.toLowerCase()
+					.includes(normalizedSearch)
+				const matchesEmail = customer.email
+					.toLowerCase()
+					.includes(normalizedSearch)
+
+				return matchesName || matchesEmail
+			}
+
+			return true
+		})
+	}, [customers, statusFilter, normalizedSearch])
+
+	function handleClearFilters() {
+		setSearchQuery('')
+		setStatusFilter('all')
+	}
+
+	function handleCustomerCreated(createdCustomer: Customer) {
+		setError(null)
+		setCustomers((previous) => {
+			const withoutDuplicate = previous.filter(
+				(item) => item.id !== createdCustomer.id,
+			)
+			return [createdCustomer, ...withoutDuplicate]
+		})
+	}
+
+	function handleCustomerEmailUpdated(
+		customerId: string,
+		updatedEmail: string,
+	) {
+		setCustomers((previous) =>
+			previous.map((item) =>
+				item.id === customerId
+					? {
+							...item,
+							email: updatedEmail,
+							updated_at: new Date().toISOString(),
+						}
+					: item,
+			),
+		)
+
+		if (detailCustomerId === customerId) {
+			setDetailRefreshKey((count) => count + 1)
+		}
+
+		void loadCustomers({ silent: true })
+	}
+
+	function handleCustomerDeleted(customerId: string) {
+		setCustomers((previous) =>
+			previous.filter((item) => item.id !== customerId),
+		)
+
+		if (detailCustomerId === customerId) {
+			setDetailCustomerId(null)
+		}
+
+		if (editingCustomer?.id === customerId) {
+			setEditingCustomer(null)
+		}
+	}
+
+	const hasModalOpen =
+		isCreateModalOpen || editingCustomer !== null || deletingCustomer !== null
 
 	return (
 		<div className="min-h-screen bg-slate-50">
@@ -17,91 +223,105 @@ export function CustomersPage() {
 			<main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
 				<ColdStartBanner />
 
-				<section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8">
-					<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-						<div className="space-y-1.5">
-							<div className="flex flex-wrap items-center gap-2.5">
-								<h1 className="text-2xl font-bold tracking-tight text-slate-900">
-									Olá, {user?.name ?? 'usuário'}
-								</h1>
-								{user ? (
-									<Badge variant={isAdmin ? 'admin' : 'user'} dot>
-										{user.role}
-									</Badge>
-								) : null}
-							</div>
-
-							<p className="text-sm text-slate-600">
-								Sua sessão está ativa e protegida. Acompanhe e gerencie os
-								clientes cadastrados na plataforma.
-							</p>
-						</div>
-
-						<div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700">
-							<FiCheckCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-							<span>Sessão autenticada</span>
-						</div>
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+					<div>
+						<h1 className="text-2xl font-bold tracking-tight text-slate-900">
+							Clientes
+						</h1>
+						<p className="mt-1 text-sm text-slate-600">
+							{user
+								? `Olá, ${user.name}. Perfil ${USER_ROLE_LABELS[user.role]} — acompanhe e gerencie sua base de clientes.`
+								: 'Acompanhe e gerencie sua base de clientes.'}
+						</p>
 					</div>
 
-					{user ? (
-						<dl className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-6 sm:grid-cols-3">
-							<div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-								<dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-									<FiMail className="h-3.5 w-3.5" aria-hidden="true" />
-									E-mail conectado
-								</dt>
-								<dd className="mt-1.5 truncate text-sm font-semibold text-slate-900">
-									{user.email}
-								</dd>
-							</div>
-
-							<div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-								<dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-									<FiShield className="h-3.5 w-3.5" aria-hidden="true" />
-									Permissões ({USER_ROLE_LABELS[user.role]})
-								</dt>
-								<dd className="mt-1.5 text-sm font-semibold text-slate-900">
-									{isAdmin
-										? 'Visualizar, criar, editar e excluir clientes'
-										: 'Visualizar, criar e editar clientes'}
-								</dd>
-							</div>
-
-							<div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-								<dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-									<FiUsers className="h-3.5 w-3.5" aria-hidden="true" />
-									Cadastro da conta
-								</dt>
-								<dd className="mt-1.5 text-sm font-semibold text-slate-900">
-									{user.created_at
-										? formatDate(user.created_at)
-										: 'Use "Atualizar perfil" no menu superior'}
-								</dd>
-							</div>
-						</dl>
-					) : null}
-				</section>
-
-				<section
-					aria-labelledby="customers-section-heading"
-					className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-8 text-center"
-				>
-					<div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-						<FiUsers className="h-6 w-6" aria-hidden="true" />
-					</div>
-					<h2
-						id="customers-section-heading"
-						className="mt-4 text-base font-semibold text-slate-900"
+					<Button
+						variant="secondary"
+						size="sm"
+						leftIcon={
+							<FiRefreshCw
+								className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+							/>
+						}
+						disabled={isLoading || isRefreshing}
+						onClick={() =>
+							void loadCustomers({ silent: true, notifyOnError: true })
+						}
+						className="w-fit"
 					>
-						Painel de clientes pronto para a Etapa 2
-					</h2>
-					<p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-500">
-						Os indicadores de resumo, filtros de busca, tabela responsiva,
-						detalhes do cliente e ações de cadastro, edição e exclusão serão
-						integrados nesta área.
-					</p>
-				</section>
+						{isRefreshing ? 'Atualizando...' : 'Atualizar lista'}
+					</Button>
+				</div>
+
+				<CustomerStats
+					total={stats.total}
+					active={stats.active}
+					inactive={stats.inactive}
+					isLoading={isLoading}
+				/>
+
+				<CustomerFilters
+					searchQuery={searchQuery}
+					onSearchChange={setSearchQuery}
+					statusFilter={statusFilter}
+					onStatusFilterChange={setStatusFilter}
+					onCreateClick={() => setIsCreateModalOpen(true)}
+					totalCount={customers.length}
+					filteredCount={filteredCustomers.length}
+				/>
+
+				<CustomerTable
+					customers={filteredCustomers}
+					isLoading={isLoading}
+					error={error}
+					hasActiveFilters={hasActiveFilters}
+					canDelete={canDelete}
+					onRetry={() => void loadCustomers()}
+					onClearFilters={handleClearFilters}
+					onCreateClick={() => setIsCreateModalOpen(true)}
+					onViewDetails={(customer) => setDetailCustomerId(customer.id)}
+					onEditEmail={(customer) => setEditingCustomer(customer)}
+					onDelete={(customer) => {
+						if (canDelete) {
+							setDeletingCustomer(customer)
+						}
+					}}
+				/>
 			</main>
+
+			<CustomerModal
+				isOpen={isCreateModalOpen}
+				onClose={() => setIsCreateModalOpen(false)}
+				onCreated={handleCustomerCreated}
+			/>
+
+			<EditEmailModal
+				customer={editingCustomer}
+				onClose={() => setEditingCustomer(null)}
+				onUpdated={handleCustomerEmailUpdated}
+			/>
+
+			<CustomerDetailDrawer
+				customerId={detailCustomerId}
+				canDelete={canDelete}
+				refreshKey={detailRefreshKey}
+				closeOnEsc={!hasModalOpen}
+				onClose={() => setDetailCustomerId(null)}
+				onEditEmail={(customer) => setEditingCustomer(customer)}
+				onDelete={(customer) => {
+					if (canDelete) {
+						setDeletingCustomer(customer)
+					}
+				}}
+			/>
+
+			{canDelete ? (
+				<DeleteCustomerModal
+					customer={deletingCustomer}
+					onClose={() => setDeletingCustomer(null)}
+					onDeleted={handleCustomerDeleted}
+				/>
+			) : null}
 		</div>
 	)
 }
