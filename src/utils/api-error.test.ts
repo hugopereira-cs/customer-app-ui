@@ -60,6 +60,21 @@ describe('api-error', () => {
 			})
 		})
 
+		it('traduz mensagens de validação da atualização parcial de cliente', () => {
+			const fieldErrors = extractFieldErrors({
+				message: 'Validation failed',
+				errors: [
+					{ field: 'name', message: 'Name cannot be empty' },
+					{ field: 'status', message: 'Status must be a boolean' },
+				],
+			})
+
+			expect(fieldErrors).toEqual({
+				name: 'O nome é obrigatório.',
+				status: 'Informe um status válido.',
+			})
+		})
+
 		it('retorna objeto vazio quando não há errors no payload', () => {
 			expect(extractFieldErrors(undefined)).toEqual({})
 			expect(extractFieldErrors({ message: 'Bad Request' })).toEqual({})
@@ -90,6 +105,18 @@ describe('api-error', () => {
 
 			expect(parsed.status).toBe(400)
 			expect(parsed.message).toBe('Identificador inválido.')
+		})
+
+		it('mapeia erro 400 quando nenhum campo é enviado no PATCH', () => {
+			const error = createAxiosError(400, {
+				message: 'At least one field (name, email, or status) must be provided',
+			})
+			const parsed = parseApiError(error)
+
+			expect(parsed.status).toBe(400)
+			expect(parsed.message).toBe(
+				'Informe ao menos um campo (nome, e-mail ou status) para atualizar.',
+			)
 		})
 
 		it('distingue 401 de credenciais inválidas em /auth/login', () => {

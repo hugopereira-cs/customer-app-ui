@@ -18,6 +18,7 @@ export interface MockCustomer {
 	name: string
 	email: string
 	status: boolean
+	userId?: string | null
 	created_at: string | null
 	updated_at: string | null
 }
@@ -58,6 +59,7 @@ export const INITIAL_MOCK_CUSTOMERS: readonly MockCustomer[] = [
 		name: 'Carla Mendes',
 		email: 'carla.mendes@acme.com',
 		status: true,
+		userId: MOCK_STANDARD_USER.id,
 		created_at: '2026-03-10T14:30:00.000Z',
 		updated_at: '2026-03-12T16:45:00.000Z',
 	},
@@ -66,6 +68,7 @@ export const INITIAL_MOCK_CUSTOMERS: readonly MockCustomer[] = [
 		name: 'Diego Ferreira',
 		email: 'diego.ferreira@globex.com',
 		status: false,
+		userId: MOCK_STANDARD_USER.id,
 		created_at: '2026-02-18T11:15:00.000Z',
 		updated_at: '2026-03-01T15:20:00.000Z',
 	},
@@ -74,6 +77,7 @@ export const INITIAL_MOCK_CUSTOMERS: readonly MockCustomer[] = [
 		name: 'Fernanda Costa',
 		email: 'fernanda.costa@initech.com',
 		status: true,
+		userId: MOCK_ADMIN_USER.id,
 		created_at: '2026-01-25T13:00:00.000Z',
 		updated_at: '2026-02-20T18:10:00.000Z',
 	},

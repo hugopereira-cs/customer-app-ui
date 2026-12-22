@@ -7,12 +7,12 @@ Interface web moderna em **React + TypeScript + Vite + Tailwind CSS v4** para ge
 ## Funcionalidades
 
 - **Autenticação segura:** cadastro (`/register`), login (`/login`), renovação silenciosa de sessão no carregamento (`POST /auth/refresh`), consulta de perfil (`GET /auth/me`) e logout real (`POST /auth/logout`).
-- **Controle de acesso (RBAC):** exibição do papel (`USER` / `ADMIN`) no cabeçalho e no menu de perfil; botão e modal de exclusão de clientes restritos exclusivamente a usuários `ADMIN`, com tratamento defensivo de `403`.
+- **Controle de acesso (RBAC) e escopo por dono:** exibição do papel (`USER` / `ADMIN`) no cabeçalho e no menu de perfil; usuários `USER` gerenciam os próprios clientes cadastrados, enquanto `ADMIN` possui visão global da base e acesso exclusivo à exclusão de clientes (com modal de confirmação e tratamento defensivo de `403`).
 - **Dashboard de clientes (`/`):**
   - Cards de resumo (total de clientes, ativos e inativos).
   - Busca em tempo real por nome ou e-mail e filtro por status (`Todos`, `Ativos`, `Inativos`).
   - Layout responsivo (tabela em desktop e cards em mobile), skeletons de carregamento, estados vazios e estado de erro com retry.
-  - Cadastro de cliente (`POST /customers`), edição dedicada de e-mail (`PATCH /customers/:id`) e drawer lateral de detalhes (`GET /customers/:id`) com datas formatadas em pt-BR.
+  - Cadastro de cliente (`POST /customers`), edição parcial completa (`PATCH /customers/:id` enviando apenas os campos alterados entre `name`, `email` e `status`), toggle rápido de status diretamente na tabela, nos cards mobile e no drawer de detalhes, e drawer lateral (`GET /customers/:id`) com datas formatadas em pt-BR.
 - **Feedback e resiliência:** notificações via **Sonner**, validação de formulários com **Zod** em pt-BR, mapeamento amigável de erros HTTP (`400`, `401`, `403`, `404`, `409`, `429`) e banner não intrusivo para *cold start* da API hospedada no Render Free Tier.
 
 ---
@@ -88,7 +88,7 @@ A aplicação estará disponível em `http://localhost:5173`.
 src/
 ├── app/                # Composição global (AuthProvider, Toaster, Router)
 ├── components/
-│   ├── ui/             # Componentes base acessíveis (Button, Input, Badge, Spinner, Modal, Drawer)
+│   ├── ui/             # Componentes base acessíveis (Button, Input, Badge, Switch, Spinner, Modal, Drawer)
 │   ├── layout/         # AppHeader, UserMenu, ColdStartBanner, ProtectedRoute, PublicOnlyRoute
 │   └── customers/      # Stats, Filters, Table, Modals e DetailDrawer
 ├── constants/          # URLs da API, rotas, papéis (SCREAMING_SNAKE_CASE)

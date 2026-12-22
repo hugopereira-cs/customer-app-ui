@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	createCustomerSchema,
 	extractZodFieldErrors,
-	updateCustomerEmailSchema,
+	updateCustomerSchema,
 } from './customer-schema'
 
 describe('customer-schema', () => {
@@ -56,9 +56,20 @@ describe('customer-schema', () => {
 		})
 	})
 
-	describe('updateCustomerEmailSchema', () => {
-		it('normaliza e valida novo e-mail', () => {
-			const result = updateCustomerEmailSchema.safeParse({
+	describe('updateCustomerSchema', () => {
+		it('aceita atualização parcial de apenas status', () => {
+			const result = updateCustomerSchema.safeParse({ status: false })
+
+			expect(result.success).toBe(true)
+
+			if (result.success) {
+				expect(result.data).toEqual({ status: false })
+			}
+		})
+
+		it('normaliza e valida nome e e-mail em atualização parcial', () => {
+			const result = updateCustomerSchema.safeParse({
+				name: '  Maria Clara  ',
 				email: '  Novo.Email@Empresa.COM  ',
 			})
 
@@ -66,13 +77,27 @@ describe('customer-schema', () => {
 
 			if (result.success) {
 				expect(result.data).toEqual({
+					name: 'Maria Clara',
 					email: 'novo.email@empresa.com',
 				})
 			}
 		})
 
-		it('rejeita e-mail vazio com mensagem em pt-BR', () => {
-			const result = updateCustomerEmailSchema.safeParse({
+		it('rejeita objeto vazio exigindo ao menos um campo', () => {
+			const result = updateCustomerSchema.safeParse({})
+
+			expect(result.success).toBe(false)
+
+			if (!result.success) {
+				expect(result.error.issues[0]?.message).toBe(
+					'Altere ao menos um campo (nome, e-mail ou status) para salvar.',
+				)
+			}
+		})
+
+		it('rejeita nome vazio e e-mail inválido com mensagens em pt-BR', () => {
+			const result = updateCustomerSchema.safeParse({
+				name: '   ',
 				email: '',
 			})
 
@@ -80,6 +105,7 @@ describe('customer-schema', () => {
 
 			if (!result.success) {
 				expect(extractZodFieldErrors(result.error)).toEqual({
+					name: 'O nome é obrigatório.',
 					email: 'O e-mail é obrigatório.',
 				})
 			}

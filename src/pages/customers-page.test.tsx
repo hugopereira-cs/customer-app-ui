@@ -26,7 +26,7 @@ vi.mock('../services/customer-service', () => ({
 		list: vi.fn(),
 		getById: vi.fn(),
 		create: vi.fn(),
-		updateEmail: vi.fn(),
+		update: vi.fn(),
 		remove: vi.fn(),
 	},
 }))
@@ -100,10 +100,13 @@ describe('CustomersPage', () => {
 		vi.mocked(customerService.list).mockResolvedValue([...MOCK_CUSTOMERS])
 	})
 
-	it('renders KPI summary cards and customer rows', async () => {
+	it('renders KPI summary cards, ADMIN scope copy, and customer rows', async () => {
 		renderCustomersPage(ADMIN_USER)
 
 		const table = await screen.findByRole('table')
+		expect(
+			screen.getByText(/visão global de todos os clientes cadastrados/i),
+		).toBeInTheDocument()
 		expect(within(table).getByText('Ana Paula')).toBeInTheDocument()
 		expect(within(table).getByText('Bruno Costa')).toBeInTheDocument()
 		expect(within(table).getByText('Daniela Silva')).toBeInTheDocument()
@@ -205,46 +208,168 @@ describe('CustomersPage', () => {
 		expect(within(statsRegion).getByText('4')).toBeInTheDocument()
 	})
 
-	it('updates customer email when PATCH returns a plain string and syncs list', async () => {
+	it('updates only modified fields via EditCustomerModal and syncs list from returned Customer', async () => {
 		const user = userEvent.setup()
-		vi.mocked(customerService.updateEmail).mockResolvedValue(
-			'Customer updated successfully',
-		)
-		vi.mocked(customerService.list)
-			.mockResolvedValueOnce([...MOCK_CUSTOMERS])
-			.mockResolvedValueOnce([
-				{ ...MOCK_CUSTOMERS[0], email: 'ana.nova@cliente.com' },
-				MOCK_CUSTOMERS[1],
-				MOCK_CUSTOMERS[2],
-			])
+		const updatedCustomer: Customer = {
+			...MOCK_CUSTOMERS[0],
+			name: 'Ana Paula Souza',
+			email: 'ana.nova@cliente.com',
+			updated_at: '2026-01-25T10:00:00.000Z',
+		}
+		vi.mocked(customerService.update).mockResolvedValue(updatedCustomer)
 
 		renderCustomersPage(ADMIN_USER)
 		const table = await screen.findByRole('table')
 
 		await user.click(
-			within(table).getByRole('button', { name: 'Editar e-mail de Ana Paula' }),
+			within(table).getByRole('button', { name: 'Editar cliente Ana Paula' }),
 		)
 
 		const dialog = screen.getByRole('dialog', {
-			name: 'Editar e-mail do cliente',
+			name: 'Editar cliente',
 		})
-		const emailInput = within(dialog).getByLabelText(/novo e-mail/i)
+		const saveButton = within(dialog).getByRole('button', {
+			name: 'Salvar alterações',
+		})
+		expect(saveButton).toBeDisabled()
+
+		const nameInput = within(dialog).getByLabelText(/nome completo/i)
+		const emailInput = within(dialog).getByLabelText(/e-mail/i)
+		await user.clear(nameInput)
+		await user.type(nameInput, '  Ana Paula Souza  ')
 		await user.clear(emailInput)
 		await user.type(emailInput, 'ANA.NOVA@CLIENTE.COM')
-		await user.click(
-			within(dialog).getByRole('button', { name: 'Salvar e-mail' }),
-		)
 
-		expect(customerService.updateEmail).toHaveBeenCalledWith(
-			MOCK_CUSTOMERS[0].id,
-			{ email: 'ana.nova@cliente.com' },
-		)
+		expect(saveButton).toBeEnabled()
+		await user.click(saveButton)
+
+		expect(customerService.update).toHaveBeenCalledWith(MOCK_CUSTOMERS[0].id, {
+			name: 'Ana Paula Souza',
+			email: 'ana.nova@cliente.com',
+		})
 		expect(toast.success).toHaveBeenCalledWith(
-			'E-mail do cliente atualizado com sucesso!',
+			'Cliente atualizado com sucesso!',
 		)
 		expect(
-			await within(table).findByText('ana.nova@cliente.com'),
+			await within(table).findByText('Ana Paula Souza'),
 		).toBeInTheDocument()
+		expect(within(table).getByText('ana.nova@cliente.com')).toBeInTheDocument()
+	})
+
+	it('toggles customer status directly from table switch and updates KPIs', async () => {
+		const user = userEvent.setup()
+		let resolveToggle: ((customer: Customer) => void) | undefined
+		vi.mocked(customerService.update).mockImplementation(
+			() =>
+				new Promise<Customer>((resolve) => {
+					resolveToggle = resolve
+				}),
+		)
+
+		renderCustomersPage(ADMIN_USER)
+		const table = await screen.findByRole('table')
+
+		const anaSwitch = within(table).getByRole('switch', {
+			name: 'Alternar status de Ana Paula',
+		})
+		const brunoSwitch = within(table).getByRole('switch', {
+			name: 'Alternar status de Bruno Costa',
+		})
+		expect(anaSwitch).toHaveAttribute('aria-checked', 'true')
+
+		await user.click(anaSwitch)
+
+		expect(anaSwitch).toBeDisabled()
+		expect(brunoSwitch).toBeEnabled()
+		expect(customerService.update).toHaveBeenCalledWith(MOCK_CUSTOMERS[0].id, {
+			status: false,
+		})
+
+		resolveToggle?.({
+			...MOCK_CUSTOMERS[0],
+			status: false,
+			updated_at: '2026-01-26T10:00:00.000Z',
+		})
+
+		expect(
+			await within(table).findByRole('switch', {
+				name: 'Alternar status de Ana Paula',
+				checked: false,
+			}),
+		).toBeEnabled()
+		expect(toast.success).toHaveBeenCalledWith('Cliente inativado com sucesso!')
+
+		const statsRegion = screen.getByRole('region', {
+			name: 'Resumo de clientes',
+		})
+		expect(within(statsRegion).getByText('3')).toBeInTheDocument()
+		expect(within(statsRegion).getByText('1')).toBeInTheDocument()
+		expect(within(statsRegion).getByText('2')).toBeInTheDocument()
+	})
+
+	it('toggles customer status inside CustomerDetailDrawer and syncs table', async () => {
+		const user = userEvent.setup()
+		vi.mocked(customerService.getById).mockResolvedValue(MOCK_CUSTOMERS[2])
+		vi.mocked(customerService.update).mockResolvedValue({
+			...MOCK_CUSTOMERS[2],
+			status: true,
+			updated_at: '2026-01-26T15:00:00.000Z',
+		})
+
+		renderCustomersPage(ADMIN_USER)
+		const table = await screen.findByRole('table')
+
+		await user.click(
+			within(table).getByRole('button', {
+				name: 'Ver detalhes de Daniela Silva',
+			}),
+		)
+
+		const drawer = screen.getByRole('dialog', { name: 'Detalhes do cliente' })
+		const drawerSwitch = await within(drawer).findByRole('switch', {
+			name: 'Alternar status de Daniela Silva',
+		})
+		expect(drawerSwitch).toHaveAttribute('aria-checked', 'false')
+
+		await user.click(drawerSwitch)
+
+		expect(customerService.update).toHaveBeenCalledWith(MOCK_CUSTOMERS[2].id, {
+			status: true,
+		})
+		expect(toast.success).toHaveBeenCalledWith('Cliente ativado com sucesso!')
+		expect(
+			await within(drawer).findByRole('switch', {
+				name: 'Alternar status de Daniela Silva',
+				checked: true,
+			}),
+		).toBeInTheDocument()
+		expect(
+			within(table).getByRole('switch', {
+				name: 'Alternar status de Daniela Silva',
+			}),
+		).toHaveAttribute('aria-checked', 'true')
+	})
+
+	it('keeps previous status and notifies error when quick status toggle fails', async () => {
+		const user = userEvent.setup()
+		vi.mocked(customerService.update).mockRejectedValue(
+			new Error('Server failed'),
+		)
+
+		renderCustomersPage(ADMIN_USER)
+		const table = await screen.findByRole('table')
+
+		const anaSwitch = within(table).getByRole('switch', {
+			name: 'Alternar status de Ana Paula',
+		})
+
+		await user.click(anaSwitch)
+
+		expect(toast.error).toHaveBeenCalledWith(
+			'Ocorreu um erro inesperado. Tente novamente.',
+		)
+		expect(anaSwitch).toHaveAttribute('aria-checked', 'true')
+		expect(anaSwitch).toBeEnabled()
 	})
 
 	it('fetches GET /customers/:id and displays details in CustomerDetailDrawer', async () => {
@@ -297,13 +422,16 @@ describe('CustomersPage', () => {
 		expect(within(table).queryByText('Daniela Silva')).not.toBeInTheDocument()
 	})
 
-	it('hides delete buttons in table and detail drawer for USER role (RBAC)', async () => {
+	it('shows USER scope copy and hides delete buttons in table and detail drawer (RBAC)', async () => {
 		const user = userEvent.setup()
 		vi.mocked(customerService.getById).mockResolvedValue(MOCK_CUSTOMERS[0])
 
 		renderCustomersPage(STANDARD_USER)
 		const table = await screen.findByRole('table')
 
+		expect(
+			screen.getByText(/gerencie os seus clientes cadastrados/i),
+		).toBeInTheDocument()
 		expect(
 			screen.queryByRole('button', { name: /excluir/i }),
 		).not.toBeInTheDocument()
@@ -320,7 +448,7 @@ describe('CustomersPage', () => {
 			within(drawer).queryByRole('button', { name: /excluir/i }),
 		).not.toBeInTheDocument()
 		expect(
-			within(drawer).getByRole('button', { name: 'Editar e-mail' }),
+			within(drawer).getByRole('button', { name: 'Editar cliente' }),
 		).toBeInTheDocument()
 	})
 })

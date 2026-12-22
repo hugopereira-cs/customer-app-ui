@@ -3,6 +3,7 @@ export interface Customer {
 	name: string
 	email: string
 	status: boolean
+	userId?: string | null
 	created_at: string | null
 	updated_at: string | null
 }
@@ -13,6 +14,8 @@ export interface CreateCustomerInput {
 	status?: boolean
 }
 
-export interface UpdateCustomerEmailInput {
-	email: string
+export interface UpdateCustomerInput {
+	name?: string
+	email?: string
+	status?: boolean
 }

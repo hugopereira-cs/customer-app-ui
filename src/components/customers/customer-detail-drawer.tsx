@@ -17,14 +17,17 @@ import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Drawer } from '../ui/drawer'
 import { Spinner } from '../ui/spinner'
+import { Switch } from '../ui/switch'
 
 export interface CustomerDetailDrawerProps {
 	customerId: string | null
+	syncedCustomer?: Customer | null
 	canDelete: boolean
-	refreshKey?: number
+	isTogglingStatus?: boolean
 	closeOnEsc?: boolean
 	onClose: () => void
-	onEditEmail: (customer: Customer) => void
+	onEditCustomer: (customer: Customer) => void
+	onToggleStatus: (customer: Customer) => void
 	onDelete: (customer: Customer) => void
 }
 
@@ -44,11 +47,13 @@ function getInitials(name: string): string {
 
 export function CustomerDetailDrawer({
 	customerId,
+	syncedCustomer = null,
 	canDelete,
-	refreshKey = 0,
+	isTogglingStatus = false,
 	closeOnEsc = true,
 	onClose,
-	onEditEmail,
+	onEditCustomer,
+	onToggleStatus,
 	onDelete,
 }: CustomerDetailDrawerProps) {
 	const [customer, setCustomer] = useState<Customer | null>(null)
@@ -83,7 +88,7 @@ export function CustomerDetailDrawer({
 	}, [])
 
 	useEffect(() => {
-		if (!customerId || refreshKey < 0) {
+		if (!customerId) {
 			requestIdRef.current += 1
 			setCustomer(null)
 			setError(null)
@@ -96,7 +101,17 @@ export function CustomerDetailDrawer({
 		return () => {
 			requestIdRef.current += 1
 		}
-	}, [customerId, refreshKey, fetchDetails])
+	}, [customerId, fetchDetails])
+
+	useEffect(() => {
+		if (!syncedCustomer) {
+			return
+		}
+
+		setCustomer((previous) =>
+			previous && previous.id === syncedCustomer.id ? syncedCustomer : previous,
+		)
+	}, [syncedCustomer])
 
 	return (
 		<Drawer
@@ -126,9 +141,9 @@ export function CustomerDetailDrawer({
 							variant="secondary"
 							size="md"
 							leftIcon={<FiEdit2 className="h-4 w-4" />}
-							onClick={() => onEditEmail(customer)}
+							onClick={() => onEditCustomer(customer)}
 						>
-							Editar e-mail
+							Editar cliente
 						</Button>
 					</div>
 				) : undefined
@@ -189,7 +204,14 @@ export function CustomerDetailDrawer({
 							<h3 className="truncate text-base font-bold text-slate-900">
 								{customer.name}
 							</h3>
-							<div className="mt-1.5">
+							<div className="mt-1.5 flex items-center gap-2.5">
+								<Switch
+									size="sm"
+									checked={customer.status}
+									isLoading={isTogglingStatus}
+									ariaLabel={`Alternar status de ${customer.name}`}
+									onChange={() => onToggleStatus(customer)}
+								/>
 								<Badge variant={customer.status ? 'active' : 'inactive'} dot>
 									{customer.status ? 'Ativo' : 'Inativo'}
 								</Badge>
