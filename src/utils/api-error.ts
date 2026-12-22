@@ -10,6 +10,11 @@ const FIELD_ERROR_TRANSLATIONS: Record<string, string> = {
 	'Email is required': 'O e-mail é obrigatório.',
 	'Invalid email address': 'Informe um endereço de e-mail válido.',
 	'Name is required': 'O nome é obrigatório.',
+	'Name must be a string': 'O nome deve ser um texto válido.',
+	'Name cannot be empty': 'O nome é obrigatório.',
+	'Status must be a boolean': 'Informe um status válido.',
+	'At least one field (name, email, or status) must be provided':
+		'Informe ao menos um campo (nome, e-mail ou status) para atualizar.',
 	'Password is required': 'A senha é obrigatória.',
 	'Password must be at least 6 characters':
 		'A senha deve ter pelo menos 6 caracteres.',
@@ -21,6 +26,8 @@ const MIN_CHARS_REGEX = /at least (\d+) characters?/i
 const DEFAULT_ERROR_MESSAGES = {
 	BAD_REQUEST: 'Verifique os dados informados e tente novamente.',
 	VALIDATION_FIELDS: 'Verifique os campos destacados e tente novamente.',
+	EMPTY_UPDATE_PAYLOAD:
+		'Informe ao menos um campo (nome, e-mail ou status) para atualizar.',
 	INVALID_CREDENTIALS: 'E-mail ou senha inválidos.',
 	SESSION_EXPIRED: 'Sua sessão expirou. Faça login novamente.',
 	FORBIDDEN: 'Você não tem permissão para realizar esta ação.',
@@ -127,7 +134,10 @@ export function parseApiError(
 			? DEFAULT_ERROR_MESSAGES.VALIDATION_FIELDS
 			: rawMessage === 'Invalid ID'
 				? DEFAULT_ERROR_MESSAGES.INVALID_ID
-				: DEFAULT_ERROR_MESSAGES.BAD_REQUEST
+				: rawMessage ===
+						'At least one field (name, email, or status) must be provided'
+					? DEFAULT_ERROR_MESSAGES.EMPTY_UPDATE_PAYLOAD
+					: DEFAULT_ERROR_MESSAGES.BAD_REQUEST
 
 		return {
 			status,

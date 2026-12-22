@@ -2,7 +2,7 @@ import { CUSTOMER_ROUTES } from '../constants/api'
 import type {
 	CreateCustomerInput,
 	Customer,
-	UpdateCustomerEmailInput,
+	UpdateCustomerInput,
 } from '../types/customer'
 import { apiClient } from './api-client'
 
@@ -22,11 +22,8 @@ export const customerService = {
 		return data
 	},
 
-	async updateEmail(
-		id: string,
-		input: UpdateCustomerEmailInput,
-	): Promise<string> {
-		const { data } = await apiClient.patch<string>(
+	async update(id: string, input: UpdateCustomerInput): Promise<Customer> {
+		const { data } = await apiClient.patch<Customer>(
 			CUSTOMER_ROUTES.BY_ID(id),
 			input,
 		)

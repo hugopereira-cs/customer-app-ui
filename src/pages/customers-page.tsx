@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FiRefreshCw } from 'react-icons/fi'
 import { toast } from 'sonner'
 import { CustomerDetailDrawer } from '../components/customers/customer-detail-drawer'
@@ -10,7 +10,7 @@ import { CustomerModal } from '../components/customers/customer-modal'
 import { CustomerStats } from '../components/customers/customer-stats'
 import { CustomerTable } from '../components/customers/customer-table'
 import { DeleteCustomerModal } from '../components/customers/delete-customer-modal'
-import { EditEmailModal } from '../components/customers/edit-email-modal'
+import { EditCustomerModal } from '../components/customers/edit-customer-modal'
 import { AppHeader } from '../components/layout/app-header'
 import { ColdStartBanner } from '../components/layout/cold-start-banner'
 import { Button } from '../components/ui/button'
@@ -34,11 +34,14 @@ export function CustomersPage() {
 
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
 	const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null)
-	const [detailRefreshKey, setDetailRefreshKey] = useState(0)
 	const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
 	const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(
 		null,
 	)
+	const [togglingCustomerIds, setTogglingCustomerIds] = useState<Set<string>>(
+		() => new Set(),
+	)
+	const togglingIdsRef = useRef<Set<string>>(new Set())
 
 	const loadCustomers = useCallback(
 		async (options?: { silent?: boolean; notifyOnError?: boolean }) => {
@@ -176,27 +179,56 @@ export function CustomersPage() {
 		})
 	}
 
-	function handleCustomerEmailUpdated(
-		customerId: string,
-		updatedEmail: string,
-	) {
+	function handleCustomerUpdated(updatedCustomer: Customer) {
 		setCustomers((previous) =>
 			previous.map((item) =>
-				item.id === customerId
-					? {
-							...item,
-							email: updatedEmail,
-							updated_at: new Date().toISOString(),
-						}
-					: item,
+				item.id === updatedCustomer.id ? updatedCustomer : item,
 			),
 		)
+	}
 
-		if (detailCustomerId === customerId) {
-			setDetailRefreshKey((count) => count + 1)
+	async function handleToggleCustomerStatus(customer: Customer) {
+		if (togglingIdsRef.current.has(customer.id)) {
+			return
 		}
 
-		void loadCustomers({ silent: true })
+		togglingIdsRef.current.add(customer.id)
+		setTogglingCustomerIds(new Set(togglingIdsRef.current))
+
+		try {
+			const updatedCustomer = await customerService.update(customer.id, {
+				status: !customer.status,
+			})
+
+			setCustomers((previous) =>
+				previous.map((item) =>
+					item.id === updatedCustomer.id ? updatedCustomer : item,
+				),
+			)
+
+			setEditingCustomer((previous) =>
+				previous?.id === updatedCustomer.id ? updatedCustomer : previous,
+			)
+
+			toast.success(
+				updatedCustomer.status
+					? 'Cliente ativado com sucesso!'
+					: 'Cliente inativado com sucesso!',
+			)
+		} catch (err) {
+			const parsed = parseApiError(err)
+
+			if (!parsed.isSessionExpired && !parsed.isForbidden) {
+				if (parsed.isRateLimited) {
+					toast.warning(parsed.message)
+				} else {
+					toast.error(parsed.message)
+				}
+			}
+		} finally {
+			togglingIdsRef.current.delete(customer.id)
+			setTogglingCustomerIds(new Set(togglingIdsRef.current))
+		}
 	}
 
 	function handleCustomerDeleted(customerId: string) {
@@ -212,6 +244,19 @@ export function CustomersPage() {
 			setEditingCustomer(null)
 		}
 	}
+
+	const syncedDetailCustomer = useMemo(
+		() =>
+			detailCustomerId
+				? (customers.find((item) => item.id === detailCustomerId) ?? null)
+				: null,
+		[customers, detailCustomerId],
+	)
+
+	const roleScopeDescription =
+		user?.role === USER_ROLES.ADMIN
+			? 'visão global de todos os clientes cadastrados.'
+			: 'gerencie os seus clientes cadastrados.'
 
 	const hasModalOpen =
 		isCreateModalOpen || editingCustomer !== null || deletingCustomer !== null
@@ -230,7 +275,7 @@ export function CustomersPage() {
 						</h1>
 						<p className="mt-1 text-sm text-slate-600">
 							{user
-								? `Olá, ${user.name}. Perfil ${USER_ROLE_LABELS[user.role]} — acompanhe e gerencie sua base de clientes.`
+								? `Olá, ${user.name}. Perfil ${USER_ROLE_LABELS[user.role]} — ${roleScopeDescription}`
 								: 'Acompanhe e gerencie sua base de clientes.'}
 						</p>
 					</div>
@@ -276,11 +321,15 @@ export function CustomersPage() {
 					error={error}
 					hasActiveFilters={hasActiveFilters}
 					canDelete={canDelete}
+					togglingCustomerIds={togglingCustomerIds}
 					onRetry={() => void loadCustomers()}
 					onClearFilters={handleClearFilters}
 					onCreateClick={() => setIsCreateModalOpen(true)}
 					onViewDetails={(customer) => setDetailCustomerId(customer.id)}
-					onEditEmail={(customer) => setEditingCustomer(customer)}
+					onEditCustomer={(customer) => setEditingCustomer(customer)}
+					onToggleStatus={(customer) =>
+						void handleToggleCustomerStatus(customer)
+					}
 					onDelete={(customer) => {
 						if (canDelete) {
 							setDeletingCustomer(customer)
@@ -295,19 +344,23 @@ export function CustomersPage() {
 				onCreated={handleCustomerCreated}
 			/>
 
-			<EditEmailModal
+			<EditCustomerModal
 				customer={editingCustomer}
 				onClose={() => setEditingCustomer(null)}
-				onUpdated={handleCustomerEmailUpdated}
+				onUpdated={handleCustomerUpdated}
 			/>
 
 			<CustomerDetailDrawer
 				customerId={detailCustomerId}
+				syncedCustomer={syncedDetailCustomer}
 				canDelete={canDelete}
-				refreshKey={detailRefreshKey}
+				isTogglingStatus={
+					detailCustomerId !== null && togglingCustomerIds.has(detailCustomerId)
+				}
 				closeOnEsc={!hasModalOpen}
 				onClose={() => setDetailCustomerId(null)}
-				onEditEmail={(customer) => setEditingCustomer(customer)}
+				onEditCustomer={(customer) => setEditingCustomer(customer)}
+				onToggleStatus={(customer) => void handleToggleCustomerStatus(customer)}
 				onDelete={(customer) => {
 					if (canDelete) {
 						setDeletingCustomer(customer)

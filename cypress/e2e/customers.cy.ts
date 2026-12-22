@@ -63,15 +63,16 @@ describe('Dashboard de clientes, CRUD completo e RBAC', () => {
 		cy.get('tbody tr').should('have.length', 3)
 	})
 
-	it('executa criação (200 + Customer), edição de e-mail (200 + string) e visualização do drawer de detalhes em pt-BR', () => {
+	it('executa criação, edição parcial (PATCH 200 + Customer), toggle rápido de status na tabela e no drawer', () => {
 		let customersState: MockCustomer[] = cloneInitialCustomers()
-		let hasUpdatedEmail = false
+		let patchCount = 0
 
 		const createdCustomer: MockCustomer = {
 			id: '65f1a2b3c4d5e6f708192b04',
 			name: 'Gabriela Martins',
 			email: 'gabriela.martins@empresa.com',
 			status: false,
+			userId: MOCK_ADMIN_USER.id,
 			created_at: '2026-03-18T14:20:00.000Z',
 			updated_at: '2026-03-18T14:20:00.000Z',
 		}
@@ -84,9 +85,6 @@ describe('Dashboard de clientes, CRUD completo e RBAC', () => {
 		}).as('refreshSession')
 
 		cy.intercept('GET', API_ENDPOINTS.CUSTOMERS, (req) => {
-			if (hasUpdatedEmail) {
-				req.alias = 'listCustomersAfterEmailUpdate'
-			}
 			replyJson(req, 200, customersState)
 		}).as('listCustomers')
 
@@ -104,23 +102,47 @@ describe('Dashboard de clientes, CRUD completo e RBAC', () => {
 		cy.intercept('PATCH', API_ENDPOINTS.CUSTOMER_BY_ID, (req) => {
 			const customerId = req.url.split('/').pop()
 			expect(customerId).to.eq(createdCustomer.id)
-			expect(req.body).to.deep.equal({
-				email: 'gabriela.nova@empresa.com',
+			patchCount += 1
+
+			const updatedTimestamp =
+				patchCount === 1
+					? '2026-03-19T16:40:00.000Z'
+					: patchCount === 2
+						? '2026-03-20T10:15:00.000Z'
+						: '2026-03-20T11:30:00.000Z'
+
+			if (patchCount === 1) {
+				req.alias = 'updateCustomerModal'
+				expect(req.body).to.deep.equal({
+					name: 'Gabriela Martins Silva',
+					email: 'gabriela.nova@empresa.com',
+				})
+			} else if (patchCount === 2) {
+				req.alias = 'toggleStatusTable'
+				expect(req.body).to.deep.equal({ status: true })
+			} else {
+				req.alias = 'toggleStatusDrawer'
+				expect(req.body).to.deep.equal({ status: false })
+			}
+
+			let updatedRecord: MockCustomer | undefined
+			customersState = customersState.map((item) => {
+				if (item.id !== customerId) {
+					return item
+				}
+
+				const nextRecord: MockCustomer = {
+					...item,
+					...req.body,
+					updated_at: updatedTimestamp,
+				}
+				updatedRecord = nextRecord
+				return nextRecord
 			})
 
-			hasUpdatedEmail = true
-			customersState = customersState.map((item) =>
-				item.id === customerId
-					? {
-							...item,
-							email: 'gabriela.nova@empresa.com',
-							updated_at: '2026-03-19T16:40:00.000Z',
-						}
-					: item,
-			)
-
-			replyJson(req, 200, 'Customer updated successfully')
-		}).as('updateCustomerEmail')
+			expect(updatedRecord).to.not.equal(undefined)
+			replyJson(req, 200, updatedRecord)
+		}).as('updateCustomer')
 
 		cy.intercept('GET', API_ENDPOINTS.CUSTOMER_BY_ID, (req) => {
 			const customerId = req.url.split('/').pop()
@@ -158,48 +180,89 @@ describe('Dashboard de clientes, CRUD completo e RBAC', () => {
 			.should('contain.text', 'gabriela.martins@empresa.com')
 			.and('contain.text', 'Inativo')
 
-		// 2. Editar e-mail do cliente criado
+		// 2. Editar nome e e-mail do cliente via modal (PATCH parcial)
 		cy.contains('tbody tr', 'Gabriela Martins')
-			.find('button[aria-label="Editar e-mail de Gabriela Martins"]')
+			.find('button[aria-label="Editar cliente Gabriela Martins"]')
 			.click()
 
-		cy.get('[role="dialog"]').should('contain.text', 'Editar e-mail do cliente')
-		getFieldByLabel('Novo e-mail', '[role="dialog"]')
+		cy.get('[role="dialog"]').should('contain.text', 'Editar cliente')
+		cy.contains('[role="dialog"] button', 'Salvar alterações').should(
+			'be.disabled',
+		)
+
+		getFieldByLabel('Nome completo', '[role="dialog"]')
+			.should('have.value', 'Gabriela Martins')
+			.clear()
+			.type('Gabriela Martins Silva')
+		getFieldByLabel('E-mail', '[role="dialog"]')
 			.should('have.value', 'gabriela.martins@empresa.com')
 			.clear()
 			.type('gabriela.nova@empresa.com')
 
-		cy.contains('[role="dialog"] button', 'Salvar e-mail').click()
+		cy.contains('[role="dialog"] button', 'Salvar alterações')
+			.should('be.enabled')
+			.click()
 
-		cy.wait('@updateCustomerEmail').its('response.statusCode').should('eq', 200)
-		cy.wait('@listCustomersAfterEmailUpdate')
-			.its('response.statusCode')
-			.should('eq', 200)
-		assertSonnerToast('E-mail do cliente atualizado com sucesso!', 'success')
-		cy.contains('tbody tr', 'Gabriela Martins').should(
+		cy.wait('@updateCustomerModal').its('response.statusCode').should('eq', 200)
+		assertSonnerToast('Cliente atualizado com sucesso!', 'success')
+		cy.contains('tbody tr', 'Gabriela Martins Silva').should(
 			'contain.text',
 			'gabriela.nova@empresa.com',
 		)
 
-		// 3. Abrir drawer de detalhes (GET /customers/:id) com datas formatadas em pt-BR
-		cy.contains('tbody tr', 'Gabriela Martins')
-			.find('button[aria-label="Ver detalhes de Gabriela Martins"]')
+		// 3. Alternar status diretamente na tabela (Inativo -> Ativo)
+		cy.contains('tbody tr', 'Gabriela Martins Silva')
+			.find('button[aria-label="Alternar status de Gabriela Martins Silva"]')
+			.should('have.attr', 'aria-checked', 'false')
+			.click()
+
+		cy.wait('@toggleStatusTable').its('response.statusCode').should('eq', 200)
+		assertSonnerToast('Cliente ativado com sucesso!', 'success')
+		getStatCard('Clientes ativos').should('contain.text', '3')
+		getStatCard('Clientes inativos').should('contain.text', '1')
+		cy.contains('tbody tr', 'Gabriela Martins Silva').should(
+			'contain.text',
+			'Ativo',
+		)
+
+		// 4. Abrir drawer de detalhes (GET /customers/:id) e alternar status dentro do drawer
+		cy.contains('tbody tr', 'Gabriela Martins Silva')
+			.find('button[aria-label="Ver detalhes de Gabriela Martins Silva"]')
 			.click()
 
 		cy.wait('@getCustomerById').its('response.statusCode').should('eq', 200)
 
 		const expectedCreatedAt = formatExpectedPtBrDate('2026-03-18T14:20:00.000Z')
-		const expectedUpdatedAt = formatExpectedPtBrDate('2026-03-19T16:40:00.000Z')
+		const expectedUpdatedBeforeDrawerToggle = formatExpectedPtBrDate(
+			'2026-03-20T10:15:00.000Z',
+		)
+		const expectedUpdatedAfterDrawerToggle = formatExpectedPtBrDate(
+			'2026-03-20T11:30:00.000Z',
+		)
 
 		cy.get('[role="dialog"]').within(() => {
 			cy.contains('h2', 'Detalhes do cliente').should('be.visible')
 			cy.contains(createdCustomer.id).should('be.visible')
-			cy.contains('Gabriela Martins').should('be.visible')
+			cy.contains('Gabriela Martins Silva').should('be.visible')
 			cy.contains('gabriela.nova@empresa.com').should('be.visible')
-			cy.contains('Inativo').should('be.visible')
+			cy.contains('Ativo').should('be.visible')
 			cy.contains(expectedCreatedAt).should('be.visible')
-			cy.contains(expectedUpdatedAt).should('be.visible')
+			cy.contains(expectedUpdatedBeforeDrawerToggle).should('be.visible')
+
+			cy.get('button[aria-label="Alternar status de Gabriela Martins Silva"]')
+				.should('have.attr', 'aria-checked', 'true')
+				.click()
 		})
+
+		cy.wait('@toggleStatusDrawer').its('response.statusCode').should('eq', 200)
+		assertSonnerToast('Cliente inativado com sucesso!', 'success')
+
+		cy.get('[role="dialog"]').within(() => {
+			cy.contains('Inativo').should('be.visible')
+			cy.contains(expectedUpdatedAfterDrawerToggle).should('be.visible')
+		})
+		getStatCard('Clientes ativos').should('contain.text', '2')
+		getStatCard('Clientes inativos').should('contain.text', '2')
 	})
 
 	it('RBAC (ADMIN): exibe botão Excluir, abre modal de confirmação e remove cliente via DELETE 200 + string', () => {
@@ -269,6 +332,7 @@ describe('Dashboard de clientes, CRUD completo e RBAC', () => {
 		cy.wait('@listCustomers')
 
 		cy.contains('header', 'USER').should('be.visible')
+		cy.contains('gerencie os seus clientes cadastrados.').should('be.visible')
 		cy.contains('button', 'Novo cliente').should('be.visible')
 		cy.get('button[aria-label^="Excluir cliente"]').should('not.exist')
 		cy.contains('tbody button', 'Excluir').should('not.exist')
@@ -281,7 +345,7 @@ describe('Dashboard de clientes, CRUD completo e RBAC', () => {
 
 		cy.get('[role="dialog"]').within(() => {
 			cy.contains('h2', 'Detalhes do cliente').should('be.visible')
-			cy.contains('button', 'Editar e-mail').should('be.visible')
+			cy.contains('button', 'Editar cliente').should('be.visible')
 			cy.contains('button', 'Excluir cliente').should('not.exist')
 		})
 	})

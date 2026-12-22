@@ -13,6 +13,7 @@ import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Modal } from '../ui/modal'
+import { Switch } from '../ui/switch'
 
 export interface CustomerModalProps {
 	isOpen: boolean
@@ -199,25 +200,13 @@ export function CustomerModal({
 						</p>
 					</div>
 
-					<button
+					<Switch
 						id={statusSwitchId}
-						type="button"
-						role="switch"
-						aria-checked={status}
-						aria-label="Alternar status inicial do cliente"
+						checked={status}
+						ariaLabel="Alternar status inicial do cliente"
 						disabled={isSubmitting}
-						onClick={() => setStatus((previous) => !previous)}
-						className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
-							status ? 'bg-indigo-600' : 'bg-slate-300'
-						}`}
-					>
-						<span
-							aria-hidden="true"
-							className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ${
-								status ? 'translate-x-5' : 'translate-x-0'
-							}`}
-						/>
-					</button>
+						onChange={setStatus}
+					/>
 				</div>
 			</form>
 		</Modal>
