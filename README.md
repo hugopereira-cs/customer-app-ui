@@ -1,39 +1,39 @@
-# Customer App — Front-end
+# 🖥️ Customer App — Front-end
 
 Interface web moderna em **React + TypeScript + Vite + Tailwind CSS v4** para gestão de clientes, integrada à [customer-app-api](https://github.com/hugopereira-cs/customer-app-api) com autenticação JWT em memória, renovação silenciosa via cookie `HttpOnly` e controle de acesso baseado em papéis (**RBAC**).
 
 ---
 
-## Funcionalidades
+## ✨ Funcionalidades
 
-- **Autenticação segura:** cadastro (`/register`), login (`/login`), renovação silenciosa de sessão no carregamento (`POST /auth/refresh`), consulta de perfil (`GET /auth/me`) e logout real (`POST /auth/logout`).
-- **Controle de acesso (RBAC) e escopo por dono:** exibição do papel (`USER` / `ADMIN`) no cabeçalho e no menu de perfil; usuários `USER` gerenciam os próprios clientes cadastrados, enquanto `ADMIN` possui visão global da base e acesso exclusivo à exclusão de clientes (com modal de confirmação e tratamento defensivo de `403`).
-- **Dashboard de clientes (`/`):**
+- 🔐 **Autenticação segura:** cadastro (`/register`), login (`/login`), renovação silenciosa de sessão no carregamento (`POST /auth/refresh`), consulta de perfil (`GET /auth/me`) e logout real (`POST /auth/logout`).
+- 🛡️ **Controle de acesso (RBAC) e escopo por dono:** exibição do papel (`USER` / `ADMIN`) no cabeçalho e no menu de perfil; usuários `USER` gerenciam os próprios clientes cadastrados, enquanto `ADMIN` possui visão global da base e acesso exclusivo à exclusão de clientes (com modal de confirmação e tratamento defensivo de `403`).
+- 📊 **Dashboard de clientes (`/`):**
   - Cards de resumo (total de clientes, ativos e inativos).
   - Busca em tempo real por nome ou e-mail e filtro por status (`Todos`, `Ativos`, `Inativos`).
   - Layout responsivo (tabela em desktop e cards em mobile), skeletons de carregamento, estados vazios e estado de erro com retry.
   - Cadastro de cliente (`POST /customers`), edição parcial completa (`PATCH /customers/:id` enviando apenas os campos alterados entre `name`, `email` e `status`), toggle rápido de status diretamente na tabela, nos cards mobile e no drawer de detalhes, e drawer lateral (`GET /customers/:id`) com datas formatadas em pt-BR.
-- **Feedback e resiliência:** notificações via **Sonner**, validação de formulários com **Zod** em pt-BR, mapeamento amigável de erros HTTP (`400`, `401`, `403`, `404`, `409`, `429`) e banner não intrusivo para *cold start* da API hospedada no Render Free Tier.
+- 🔔 **Feedback e resiliência:** notificações via **Sonner**, validação de formulários com **Zod** em pt-BR, mapeamento amigável de erros HTTP (`400`, `401`, `403`, `404`, `409`, `429`) e banner não intrusivo para *cold start* da API hospedada no Render Free Tier.
 
 ---
 
-## Stack Tecnológica
+## 🧰 Stack Tecnológica
 
-- **Core:** React 19, TypeScript, Vite 8, React Router
-- **Estilo e UI:** Tailwind CSS v4, React Icons, Sonner
-- **Dados e Validação:** Axios, Zod
-- **Qualidade e Testes:** Biome, Vitest, Testing Library, Cypress, GitHub Actions
+- ⚛️ **Core:** React 19, TypeScript, Vite 8, React Router
+- 🎨 **Estilo e UI:** Tailwind CSS v4, React Icons, Sonner
+- 🔌 **Dados e Validação:** Axios, Zod
+- 🧪 **Qualidade e Testes:** Biome, Vitest, Testing Library, Cypress, GitHub Actions
 
 ---
 
-## Pré-requisitos
+## 📋 Pré-requisitos
 
 - **Node.js 22+** e **npm**
 - Instância da [customer-app-api](https://github.com/hugopereira-cs/customer-app-api) em execução (padrão local: `http://localhost:3333/api`)
 
 ---
 
-## Como Executar Localmente
+## 🚀 Como Executar Localmente
 
 1. Instale as dependências:
 
@@ -53,7 +53,7 @@ cp .env.example .env
 VITE_API_URL=http://localhost:3333/api
 ```
 
-> **Importante:** o arquivo `.env` está listado no `.gitignore` e nunca deve ser versionado. Não armazene segredos em variáveis com prefixo `VITE_`, pois elas ficam expostas no navegador.
+> ⚠️ **Importante:** o arquivo `.env` está listado no `.gitignore` e nunca deve ser versionado. Não armazene segredos em variáveis com prefixo `VITE_`, pois elas ficam expostas no navegador.
 
 4. Inicie o servidor de desenvolvimento:
 
@@ -65,7 +65,7 @@ A aplicação estará disponível em `http://localhost:5173`.
 
 ---
 
-## Scripts Disponíveis
+## 🛠️ Scripts Disponíveis
 
 | Script | Descrição |
 | --- | --- |
@@ -82,7 +82,7 @@ A aplicação estará disponível em `http://localhost:5173`.
 
 ---
 
-## Arquitetura e Segurança da Sessão
+## 🏗️ Arquitetura e Segurança da Sessão
 
 ```text
 src/
@@ -101,16 +101,16 @@ src/
 └── utils/              # api-error (pt-BR) e format-date (pt-BR)
 ```
 
-- **Zero token em Storage:** o `accessToken` é mantido exclusivamente em memória dentro de `src/services/api-client.ts`, evitando leitura por scripts XSS via `localStorage` ou `sessionStorage`.
-- **Cookie `HttpOnly`:** todas as requisições enviam `withCredentials: true`, permitindo que a API gerencie e rotacione o cookie `refreshToken` de forma segura.
-- **Trava *single-flight* no refresh:** apenas uma chamada `POST /auth/refresh` fica ativa por vez, evitando chamadas duplicadas causadas pelo `React.StrictMode` no boot ou por requisições `401` concorrentes (que acionariam a detecção de reuso de refresh token na API).
-- **Bypass de rotas de autenticação:** respostas `401` vindas de `/auth/login`, `/auth/register`, `/auth/refresh` e `/auth/logout` não tentam novo refresh, evitando loops infinitos.
+- 🧠 **Zero token em Storage:** o `accessToken` é mantido exclusivamente em memória dentro de `src/services/api-client.ts`, evitando leitura por scripts XSS via `localStorage` ou `sessionStorage`.
+- 🍪 **Cookie `HttpOnly`:** todas as requisições enviam `withCredentials: true`, permitindo que a API gerencie e rotacione o cookie `refreshToken` de forma segura.
+- 🚦 **Trava *single-flight* no refresh:** apenas uma chamada `POST /auth/refresh` fica ativa por vez, evitando chamadas duplicadas causadas pelo `React.StrictMode` no boot ou por requisições `401` concorrentes (que acionariam a detecção de reuso de refresh token na API).
+- 🔀 **Bypass de rotas de autenticação:** respostas `401` vindas de `/auth/login`, `/auth/register`, `/auth/refresh` e `/auth/logout` não tentam novo refresh, evitando loops infinitos.
 
 ---
 
-## Deploy na Vercel conectado à API no Render
+## ☁️ Deploy na Vercel conectado à API no Render
 
-### 1. Configurar o projeto na Vercel
+### 1. 🌐 Configurar o projeto na Vercel
 
 1. Importe este repositório na [Vercel](https://vercel.com/).
 2. Configure os parâmetros de build:
@@ -136,14 +136,14 @@ VITE_API_URL=https://customer-app-api.onrender.com/api
 }
 ```
 
-### 2. Configurar a API no Render
+### 2. ⚙️ Configurar a API no Render
 
 No painel do serviço [customer-app-api](https://github.com/hugopereira-cs/customer-app-api) no [Render](https://render.com/), configure as seguintes variáveis de ambiente:
 
 - `FRONTEND_URL=https://<seu-dominio>.vercel.app` *(exatamente a URL principal da Vercel, **sem barra final**)*
 - `NODE_ENV=production` *(ativa `SameSite=None; Secure` no cookie `refreshToken` para requisições HTTPS cross-site)*
 
-### 3. Atenção a Preview Deployments e Cookies Cross-Site
+### 3. ⚠️ Atenção a Preview Deployments e Cookies Cross-Site
 
 - **Preview Deployments:** a API valida a origem CORS com base em `FRONTEND_URL`. Portanto, valide login e renovação de sessão sempre na URL principal de produção configurada no Render.
 - **Bloqueio de cookies de terceiros (Safari ITP / navegação restrita):** caso o navegador bloqueie o cookie `refreshToken` entre domínios distintos (`vercel.app` ↔ `onrender.com`), adicione uma regra de proxy no `vercel.json` **antes** do rewrite SPA e altere `VITE_API_URL=/api` na Vercel:
