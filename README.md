@@ -2,6 +2,8 @@
 
 Interface web moderna em **React + TypeScript + Vite + Tailwind CSS v4** para gestão de clientes, integrada à [customer-app-api](https://github.com/hugopereira-cs/customer-app-api) com autenticação JWT em memória, renovação silenciosa via cookie `HttpOnly` e controle de acesso baseado em papéis (**RBAC**).
 
+🌐 **Acesse a aplicação em produção:** [https://customer-app.hugopereira.dev.br/](https://customer-app.hugopereira.dev.br/)
+
 ---
 
 ## ✨ Funcionalidades
